@@ -1,0 +1,123 @@
+# .ai/config.yaml — copy to .ai/config.yaml and edit
+#
+# This is the only configuration file the framework needs. After install you
+# own this file: edit in place, no overrides.
+
+project: my-project
+
+# Optional: a project brief that Stepan will reference.
+# context: ./CONTEXT.md
+
+# Map of repository name → path. The first entry is the default for any agent
+# that doesn't specify ``repo``. Use "." for a single-repo project.
+#
+# For multi-repo projects, declare each checkout here and reference them by
+# name from agents below. An agent with ``extra_repos: [name, ...]`` will get
+# read/edit access to those checkouts via ``claude --add-dir``.
+repos:
+  app: .
+  # frontend: ../my-project-frontend
+
+# Each agent below corresponds to a Claude Code subagent file in
+# .claude/agents/<name>.md. Stepan launches a top-level claude
+# session per task and injects that subagent's prompt via
+# --append-system-prompt. Delete the agents you don't need.
+agents:
+  # ---- Stage 1: design / exploration. Runs interactively. ----
+  ceo:
+    stage: design
+    model: claude-opus-4-7
+  cto:
+    stage: design
+    model: claude-opus-4-7
+
+  # ---- Stage 2: implementation specialists. ----
+  # One ``claude --print`` per ready task. Pick the specialists your stack
+  # needs and delete the rest. Each name must match a file in
+  # .claude/agents/<name>.md.
+
+  php-laravel-backend:
+    stage: implementation
+    repo: app
+    model: claude-sonnet-4-6
+    # Uncomment to point this agent at a local model via an
+    # OpenAI-compatible proxy (e.g. claude-code-router → LM Studio).
+    # base_url: ${LM_STUDIO_URL}
+    # api_key_env: LM_STUDIO_KEY
+
+  python-backend:
+    stage: implementation
+    repo: app
+    model: claude-sonnet-4-6
+
+  frontend:
+    stage: implementation
+    repo: app
+    model: claude-sonnet-4-6
+    # If your frontend lives in a sibling repo, declare it under ``repos:``
+    # and grant access here:
+    # extra_repos:
+    #   - frontend
+
+  devops:
+    stage: implementation
+    repo: app
+    model: claude-sonnet-4-6
+
+  php-test-expert:
+    stage: implementation
+    repo: app
+    model: claude-sonnet-4-6
+
+  python-test-expert:
+    stage: implementation
+    repo: app
+    model: claude-sonnet-4-6
+
+  e2e-test-expert:
+    stage: implementation
+    repo: app
+    model: claude-sonnet-4-6
+
+  # ---- Stage 2: review specialists (read-only). ----
+  qa-expert:
+    stage: implementation
+    repo: app
+    model: claude-sonnet-4-6
+
+  security-expert:
+    stage: implementation
+    repo: app
+    model: claude-opus-4-7
+
+  performance-expert:
+    stage: implementation
+    repo: app
+    model: claude-sonnet-4-6
+
+  # ---- Optional: cheap helper for documentation / triage. ----
+  docs-librarian:
+    stage: design
+    repo: app
+    model: claude-haiku-4-5-20251001
+
+  # ---- Lightweight launcher for small fixes. ----
+  # Used by `stepan minor-change` — a stripped-down design-stage agent
+  # that discusses the request, plans in-session, dispatches one or
+  # more specialists via Task, optionally captures to vault, and writes
+  # a one-line log entry. No feature folder, no design.md, no task
+  # files. Soft cap of 3 specialist dispatches before escalating to
+  # `stepan feature design <slug>`.
+  minor-cto:
+    stage: design
+    repo: app
+    model: claude-opus-4-7
+
+  # ---- Framework engineer ----
+  # Maintains the agent framework itself: authors new subagents, writes
+  # skills, wires MCP servers, and switches agents between LLM backends.
+  # Touches files only under .claude/ and .ai/, never application code.
+  framework-engineer:
+    stage: design
+    repo: app
+    model: claude-opus-4-7

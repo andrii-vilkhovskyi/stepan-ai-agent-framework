@@ -1,0 +1,4 @@
+# Local secrets — loaded into the framework's process env at config load.
+# Never commit. The committed example lives at .env.example.
+.env
+.env.local

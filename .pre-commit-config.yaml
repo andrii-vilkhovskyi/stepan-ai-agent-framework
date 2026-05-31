@@ -1,0 +1,53 @@
+# Pre-commit hooks — runs on every commit automatically.
+# Install: pre-commit install
+# Run all: pre-commit run --all-files
+
+repos:
+  # ── Ruff: lint + format (replaces flake8, isort, black) ──
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.11.4
+    hooks:
+      - id: ruff
+        name: ruff lint
+        args: [ --fix, --exit-non-zero-on-fix ]
+        types_or: [ python, pyi ]
+
+      - id: ruff-format
+        name: ruff format
+        types_or: [ python, pyi ]
+
+  # ── Mypy: static type checking (strict) ──
+  # mypy runs in pre-commit's own isolated venv, so every runtime + test
+  # dependency that appears in type positions must be listed here explicitly.
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.15.0
+    hooks:
+      - id: mypy
+        name: mypy strict
+        additional_dependencies:
+          # Runtime deps (orchestrator)
+          - click>=8.1.0
+          - redis>=5.0.0
+          - pyyaml>=6.0
+          - python-dotenv>=1.0.0
+          # Type stubs
+          - types-redis>=4.6.0
+          - types-PyYAML>=6.0.12
+          # Test deps (tests/)
+          - pytest>=8.0.0
+          - fakeredis>=2.20.0
+        args: [ --strict ]
+        types: [ python ]
+
+  # ── General file hygiene ──
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-added-large-files
+        args: [ --maxkb=500 ]
+      - id: check-merge-conflict
+      - id: debug-statements

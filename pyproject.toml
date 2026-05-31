@@ -1,0 +1,181 @@
+[project]
+name = "stepan-ai"
+version = "0.2.0"
+description = "Minimal multi-agent framework for shipping software with Claude Code"
+requires-python = ">=3.11"
+dependencies = [
+    "pyyaml>=6.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["orchestrator*"]
+
+[tool.setuptools.package-data]
+"orchestrator" = []
+
+[tool.setuptools]
+include-package-data = true
+
+[project.scripts]
+stepan = "orchestrator.cli:cli"
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.11.0",
+    "mypy>=1.15.0",
+    "pre-commit>=4.1.0",
+    "types-PyYAML>=6.0.12",
+    "pytest>=8.0.0",
+    "pytest-cov>=5.0.0",
+]
+
+# ─── Pytest ───────────────────────────────────────────────────────────────────
+[tool.pytest.ini_options]
+minversion = "7.0"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--strict-config",
+    "--tb=short",
+]
+filterwarnings = [
+    "error",
+    "ignore::DeprecationWarning",
+    "ignore::PendingDeprecationWarning",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["orchestrator"]
+omit = [
+    "orchestrator/__main__.py",
+]
+
+[tool.coverage.report]
+precision = 1
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+    "\\.\\.\\.",
+]
+
+# ─── Ruff ─────────────────────────────────────────────────────────────────────
+
+[tool.ruff]
+target-version = "py311"
+line-length = 99
+indent-width = 4
+
+exclude = [
+    ".git",
+    ".venv",
+    "__pycache__",
+    "build",
+    "dist",
+    "template",
+    "node_modules",
+]
+
+[tool.ruff.lint]
+select = [
+    "F", "E", "W", "I", "B", "UP", "SIM", "C4", "PIE", "RET", "RSE",
+    "PERF", "N", "SLOT", "TCH", "ANN", "FA", "D", "S", "PL", "RUF",
+    "FLY", "LOG", "T20",
+]
+
+ignore = [
+    "D100", "D104", "D105", "D107",
+    "ANN002", "ANN003",
+    "D203", "D213",
+    "S603", "S607",
+    "PLR0913", "RET504",
+    "PLC0415", "PLR2004",
+    "TC001", "TC003",
+]
+
+fixable = ["ALL"]
+unfixable = []
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401", "D104"]
+"tests/**/*.py" = [
+    "S101", "S105", "S106", "S108",
+    "D",
+    "PLR2004", "PLR0913", "PLR0915",
+    "T20",
+    "B", "SIM", "N", "PERF", "RUF",
+    "UP", "PL", "ARG", "E501",
+    "ANN401",
+    "TC001", "TC002", "TC003",
+]
+"orchestrator/cli.py" = ["T20"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+known-first-party = ["orchestrator"]
+force-single-line = false
+lines-after-imports = 2
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.pylint]
+max-args = 8
+max-branches = 14
+max-returns = 8
+max-statements = 60
+
+[tool.ruff.lint.flake8-annotations]
+allow-star-arg-any = true
+mypy-init-return = true
+
+[tool.ruff.lint.pep8-naming]
+classmethod-decorators = ["classmethod"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = true
+line-ending = "auto"
+
+# ─── Mypy ─────────────────────────────────────────────────────────────────────
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+strict_equality = true
+check_untyped_defs = true
+disallow_subclassing_any = true
+disallow_untyped_decorators = true
+disallow_any_generics = true
+disallow_untyped_calls = true
+disallow_incomplete_defs = true
+disallow_untyped_defs = true
+no_implicit_reexport = true
+warn_return_any = true
+
+warn_unreachable = true
+show_error_codes = true
+show_column_numbers = true
+pretty = true
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_decorators = false
+disallow_untyped_calls = false
+warn_return_any = false
+disallow_any_generics = false
