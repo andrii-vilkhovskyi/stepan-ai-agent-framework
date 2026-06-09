@@ -26,7 +26,7 @@ visibility, session resume, preflight checks, plan/act separation,
 background execution, PR-review automation, evaluation. Most peer
 frameworks ship at least three of these; Stepan ships none.
 
-**Recommended order (6-8 weeks):**
+**Recommended order:**
 
 1. Cost & token telemetry — universally adopted (7 of 11 peers), trivial to implement, foundational for everything else.
 2. `stepan doctor` preflight — almost no one has it (only Codex does it well), and copying it is cheap.
@@ -103,7 +103,7 @@ The full survey is in *Appendix A* below. Key takeaways:
 
 ## Part 3 — Proposals
 
-### Tier 1 — Foundation (do first, 6-8 weeks)
+### Tier 1 — Foundation (do first)
 
 | # | Feature | Validated by | Effort | Why |
 |---|---|---|---|---|
@@ -113,7 +113,7 @@ The full survey is in *Appendix A* below. Key takeaways:
 | 4 | **CLI lifecycle consistency** | (internal) | Low (~1 day) | Promote `/archive-feature`, `/backlog-feature`, `/create-feature-branches`, `/cleanup-feature-worktrees` from skills to `stepan feature {archive,backlog,branches,cleanup}` subcommands. Mirror what we did for design. |
 | 5 | **Ship the autopilot (M1.2+)** | 6 of 11 peers have background mode | High (~3-4 weeks) | Spec is approved, M1.1 partly built. The headline differentiator. Lands on top of #1-#3. |
 
-### Tier 2 — Quality-of-life (~2-3 weeks, opportunistic)
+### Tier 2 — Quality-of-life
 
 | Feature | Validated by | Effort | Notes |
 |---|---|---|---|
@@ -150,7 +150,7 @@ The full survey is in *Appendix A* below. Key takeaways:
 
 ## Part 4 — Phased plan
 
-### Phase A — Foundations (weeks 1-2)
+### Phase A — Foundations
 
 - [ ] Cost & token telemetry (Tier 1 #1)
 - [ ] `stepan doctor` (Tier 1 #2)
@@ -161,7 +161,7 @@ The full survey is in *Appendix A* below. Key takeaways:
 `feature backlog` / `feature branches` / `feature cleanup` are
 subcommands. No regression in 143 unit tests.
 
-### Phase B — Reliability (weeks 3-4)
+### Phase B — Reliability
 
 - [ ] Session resume / checkpoint (Tier 1 #3)
 - [ ] Edit-time linter wrapping Write/Edit (Tier 2)
@@ -171,7 +171,7 @@ subcommands. No regression in 143 unit tests.
 + resume. A specialist that emits an unparseable Python/PHP/JS edit is
 rejected at write-time, not at test-time.
 
-### Phase C — Autopilot (weeks 5-8)
+### Phase C — Autopilot
 
 - [ ] Ship autopilot M1.2: stream-json wiring, first LangGraph nodes (Tier 1 #5)
 - [ ] Quality-gate plugin for at least one stack (Tier 1 #5)
@@ -182,7 +182,7 @@ rejected at write-time, not at test-time.
 real ticket in a real project. Budget governor pauses on quota,
 resumes after reset. Slack notification on "ready for code review."
 
-### Phase D — Decide based on usage (week 9+)
+### Phase D — Decide based on usage
 
 Pick from Tier 2 remainder + Tier 3 based on what actually bites during
 Phases A-C. Candidates in rough priority:
