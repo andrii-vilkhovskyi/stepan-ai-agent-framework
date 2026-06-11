@@ -97,7 +97,26 @@ def install(
     if not wgitkeep.exists():
         wgitkeep.touch()
     (root / ".ai" / "state" / "sessions").mkdir(parents=True, exist_ok=True)
+    _generate_root_mcp(root, force=force, report=report)
     return report
+
+
+def _generate_root_mcp(root: Path, *, force: bool, report: InstallReport) -> None:
+    """Mirror ``.ai/mcp.claude.json`` to a project-root ``.mcp.json``.
+
+    Launcher-spawned sessions get MCP servers via ``--mcp-config``; a native
+    ``.mcp.json`` makes *manually opened* ``claude`` sessions in the project
+    see the same servers.
+    """
+    source = root / ".ai" / "mcp.claude.json"
+    target = root / ".mcp.json"
+    if not source.is_file():
+        return
+    if target.exists() and not force:
+        report.skipped.append(target)
+        return
+    shutil.copy2(source, target)
+    report.created.append(target)
 
 
 # Paths are relative to each TEMPLATE_SUBDIRS root (e.g. ``.ai``).

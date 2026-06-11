@@ -162,8 +162,7 @@ class ConceptStore:
         path = self.root / slug
         if not path.is_dir():
             raise ConceptError(
-                f"concept {slug!r} not found at {path}. "
-                f"Run `stepan concept start {slug}` first."
+                f"concept {slug!r} not found at {path}. Run `stepan concept start {slug}` first."
             )
         return Concept(slug=slug, root=path, project_root=self.project_root)
 
@@ -180,22 +179,22 @@ class ConceptStore:
         (path / "assets" / "screenshots").mkdir()
         (path / "assets" / "refs").mkdir()
         resolved_title = title or slug.replace("-", " ")
-        (path / "prd.md").write_text(
-            _render_prd(project_root=self.project_root, slug=slug, title=resolved_title),
-            encoding="utf-8",
-        )
-        (path / "mockup-brief.md").write_text(
-            _render_mockup_brief(project_root=self.project_root, slug=slug, title=resolved_title),
-            encoding="utf-8",
-        )
-        (path / "canva-deck.md").write_text(
-            _render_canva_deck(project_root=self.project_root, slug=slug, title=resolved_title),
-            encoding="utf-8",
-        )
-        (path / "jira-roadmap.md").write_text(
-            _render_jira_roadmap(project_root=self.project_root, slug=slug, title=resolved_title),
-            encoding="utf-8",
-        )
+        deliverables = {
+            "prd.md": PRD_TEMPLATE_REL,
+            "mockup-brief.md": MOCKUP_BRIEF_TEMPLATE_REL,
+            "canva-deck.md": CANVA_DECK_TEMPLATE_REL,
+            "jira-roadmap.md": JIRA_ROADMAP_TEMPLATE_REL,
+        }
+        for filename, template_rel in deliverables.items():
+            (path / filename).write_text(
+                _render_skeleton(
+                    template_rel,
+                    project_root=self.project_root,
+                    slug=slug,
+                    title=resolved_title,
+                ),
+                encoding="utf-8",
+            )
         return Concept(slug=slug, root=path, project_root=self.project_root)
 
     def graduate(self, slug: str, *, repos: Iterable[str] = ()) -> Path:
@@ -245,61 +244,25 @@ class ConceptStore:
 
 def _render_skeleton(
     rel_template: Path,
-    default: str,
     *,
     project_root: Path,
     slug: str,
     title: str,
 ) -> str:
-    """Read a bundled template at ``rel_template`` or fall back to ``default``."""
+    """Render the bundled template at ``rel_template`` with placeholder substitution.
+
+    Templates ship with the framework (``stepan install`` copies them to
+    ``.ai/shared/templates/``); a missing file means a broken install.
+    """
     template_path = project_root / rel_template
-    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    if template_path.is_file():
-        text = template_path.read_text(encoding="utf-8")
-        return (
-            text.replace("{{slug}}", slug).replace("{{title}}", title).replace("{{created}}", now)
+    if not template_path.is_file():
+        raise ConceptError(
+            f"template not found: {template_path}. Re-run `stepan install` "
+            "to restore the bundled templates."
         )
-    return default.format(slug=slug, title=title, created=now)
-
-
-def _render_prd(*, project_root: Path, slug: str, title: str) -> str:
-    return _render_skeleton(
-        PRD_TEMPLATE_REL,
-        _DEFAULT_PRD_MD,
-        project_root=project_root,
-        slug=slug,
-        title=title,
-    )
-
-
-def _render_mockup_brief(*, project_root: Path, slug: str, title: str) -> str:
-    return _render_skeleton(
-        MOCKUP_BRIEF_TEMPLATE_REL,
-        _DEFAULT_MOCKUP_BRIEF_MD,
-        project_root=project_root,
-        slug=slug,
-        title=title,
-    )
-
-
-def _render_canva_deck(*, project_root: Path, slug: str, title: str) -> str:
-    return _render_skeleton(
-        CANVA_DECK_TEMPLATE_REL,
-        _DEFAULT_CANVA_DECK_MD,
-        project_root=project_root,
-        slug=slug,
-        title=title,
-    )
-
-
-def _render_jira_roadmap(*, project_root: Path, slug: str, title: str) -> str:
-    return _render_skeleton(
-        JIRA_ROADMAP_TEMPLATE_REL,
-        _DEFAULT_JIRA_ROADMAP_MD,
-        project_root=project_root,
-        slug=slug,
-        title=title,
-    )
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    text = template_path.read_text(encoding="utf-8")
+    return text.replace("{{slug}}", slug).replace("{{title}}", title).replace("{{created}}", now)
 
 
 def _seed_proposal_from_prd(*, slug: str, prd_body: str) -> str:
@@ -349,233 +312,3 @@ in the sections above.
 
 
 # ----- inline default templates ---------------------------------------
-
-
-_DEFAULT_PRD_MD = """---
-slug: {slug}
-title: {title}
-status: draft
-stage: concept
-created: {created}
----
-
-# {title} — PRD (concept stage)
-
-> **Owner-facing product requirements doc.** NOT an engineering spec.
-> Goal: get product owners to greenlight this direction. Once approved,
-> this PRD is graduated into the feature stage via
-> `stepan concept finish {slug}`.
-
-## Problem
-<1 paragraph — what tenants complain about today, in their words>
-
-## Goal
-<single sentence — the bet we're placing>
-
-## Audience
-- **Primary**: <who benefits most>
-- **Secondary**: <other beneficiaries>
-
-## Success metric (POC pilot)
-<concrete, measurable thresholds with a time window. If we miss all of
-them, we discard the bet.>
-
-- <metric 1>
-- <metric 2>
-- <qualitative bar>
-
-## User experience
-<high level — entry points, screens, key interactions. Reference
-screenshots from assets/screenshots/ once they exist.>
-
-## Staging plan
-
-Every PRD MUST address all four canonical stages. If a stage doesn't
-apply, list it with "n/a — why".
-
-### POC (proves the bet)
-<smallest slice that proves this is worth pursuing — 1-2 pilot tenants,
-behind a feature flag>
-
-### MVP (works for everyone)
-<first version that ships to all tenants — basic functionality, no
-polish>
-
-### MLP (users love it)
-<polished, edge-cases covered, micro-interactions — Minimum Lovable
-Product>
-
-### Full
-<long-tail polish, integrations, admin settings>
-
-## Tech notes
-<only what owners need to know — vendor lock-in, data privacy, third-
-party dependencies. NOT implementation detail.>
-
-## Non-goals
-<explicit deferrals so owners can't expand scope mid-meeting>
-
-## Open questions
-<items needing owner input before engineering can start>
-"""
-
-
-_DEFAULT_MOCKUP_BRIEF_MD = """---
-slug: {slug}
-title: {title} — mockup brief
-target: claude-design
-created: {created}
----
-
-# {title} — Claude Design brief
-
-> **This file is a prompt.** Hand it to Claude Design at claude.ai/design.
-> The deliverable is the rendered mockups + exported screenshots, NOT
-> this brief itself. See sibling skill `claude-design-brief` for prompt
-> craft heuristics.
-
-## Mission
-<1 paragraph — the user value, in plain language. Not "build X" — "let
-user Y achieve Z in N steps">
-
-## Starting point — what already exists
-- **Existing Claude Design bundles**: <list HTML files / chat URLs>
-- **Figma file + node IDs**: <list Figma nodes for the relevant
-  existing patterns>
-- **Code component pointers**: <"use `<Modal>` / `<Field>` from
-  src/components/...">
-- **CSS tokens**: <paste actual --brand-vivid, --bg-2, etc. — never
-  raw hex>
-
-## Scope of THIS run
-
-| KEEP | CHANGE |
-|------|--------|
-| <existing pattern> | <what to add/modify> |
-
-## Screens needed
-<one line per screen — each becomes a screenshot in assets/screenshots/>
-
-- /<route> — <screen description>
-- modal: <name> — <state>
-
-## Interactions / states
-<per screen: empty / loading / success / error — 3-4 per critical screen>
-
-## Out of scope (explicit deferrals)
-- <thing not to add>
-
-## Output expectations
-- Match existing component density.
-- Copy stays terse — match existing voice.
-- Use Material Symbols Outlined icons; specify names.
-
-## Reference assets
-- assets/refs/<file> — <what it is>
-"""
-
-
-_DEFAULT_CANVA_DECK_MD = """---
-slug: {slug}
-title: {title} — pitch deck
-target: canva
-created: {created}
-canva_url: <fill after generation>
----
-
-# {title} — owner pitch deck outline
-
-> **Rule: every visual on every slide is a screenshot from
-> assets/screenshots/ OR an exported image.** Never a Canva-generated
-> illustration of the product. Owners must see what the product will
-> actually look like.
-
-## Slides
-
-### 1. Title
-- Feature name: {title}
-- One-line value prop: <fill>
-- Date / presenter
-
-### 2. The problem
-- Single user quote OR pain stat
-- Background: muted
-
-### 3. What we're building
-- Bet, in one sentence
-- Hero screenshot: assets/screenshots/<hero>
-
-### 4-N. UX walkthrough
-- One screen per slide, annotated
-- List each screenshot:
-  - <screenshot file> — <one-line annotation>
-
-### Why it works (AI / accelerator)
-- What makes this 10x better than current
-
-### Staging plan
-- POC -> MVP -> MLP -> Full timeline
-- One slide, horizontal bar or table
-
-### POC success criteria
-- Pilot tenants
-- Metrics + thresholds
-- Decision gate
-
-### Risks + open questions
-- Honest list, 3-5 items
-
-### Asks
-- Sign-off
-- Pilot tenant selection
-- Budget (if any)
-"""
-
-
-_DEFAULT_JIRA_ROADMAP_MD = """---
-slug: {slug}
-title: {title} — Jira roadmap
-target: jira
-created: {created}
-jira_initiative: <fill after creation>
----
-
-# {title} — Jira roadmap plan
-
-> Generate the actual Jira issues via the Atlassian MCP after this
-> planning doc is reviewed. Issue creation is the FINAL step of the
-> concept stage — owner approval is the gate.
-
-## Initiative
-- **Title**: {title}
-- **Description**: <copy PRD Goal + Audience>
-- **Components**: <project components if any>
-
-## Epics (one per stage)
-
-### POC Epic
-- **Title**: {title} — POC
-- **Description**: <copy PRD POC stage section>
-- **Success criteria**: <copy PRD success metric section>
-- **Stub stories**:
-  - <story 1>
-  - <story 2>
-
-### MVP Epic
-- **Title**: {title} — MVP
-- **Description**: <copy PRD MVP stage section>
-- **Stub stories**:
-  - <story 1>
-
-### MLP Epic
-- **Title**: {title} — MLP
-- **Description**: <copy PRD MLP stage section>
-- **Stub stories**:
-  - <story 1>
-
-### Full Epic
-- **Title**: {title} — Full
-- **Description**: <copy PRD Full stage section>
-- **Stub stories**:
-  - <story 1>
-"""

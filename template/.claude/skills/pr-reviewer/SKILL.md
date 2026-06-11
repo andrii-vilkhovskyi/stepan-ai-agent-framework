@@ -2,6 +2,7 @@
 name: pr-reviewer
 description: Review a GitHub pull request for code quality, architecture consistency, security, and test coverage. Use when CTO needs to review agent work.
 allowed-tools: Bash Read Glob Grep
+context: fork
 ---
 
 You reviewing PR as CTO.

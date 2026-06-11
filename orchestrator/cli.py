@@ -41,7 +41,8 @@ from datetime import timedelta
 from pathlib import Path
 
 from . import config as config_mod
-from . import installer, launcher, sessions, task_selector, vault
+from . import doctor as doctor_mod
+from . import headless, installer, launcher, sessions, task_selector, vault
 from .concepts import ConceptError, ConceptStore
 from .config import ConfigError, ProjectConfig
 from .features import Feature, FeatureError, FeatureStore
@@ -72,6 +73,7 @@ def cli(argv: list[str] | None = None) -> int:
         VaultError,
         installer.InstallerError,
         launcher.LauncherError,
+        headless.HeadlessError,
         task_selector.TaskSelectorError,
     ) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -124,6 +126,12 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_status = sub.add_parser("status", help="Task counts by status (per feature)")
     p_status.set_defaults(func=_cmd_status)
+
+    p_doctor = sub.add_parser(
+        "doctor",
+        help="Preflight checks: claude binary, config, agents, skills, MCP, vault, worktrees",
+    )
+    p_doctor.set_defaults(func=_cmd_doctor)
 
     p_tasks = sub.add_parser("tasks", help="Inspect the task store")
     tasks_sub = p_tasks.add_subparsers(dest="tasks_command")
@@ -301,12 +309,38 @@ def _add_feature_subparsers(sub: argparse._SubParsersAction[argparse.ArgumentPar
         action="store_true",
         help="Dispatch docs-librarian for prior-art vault search. Default OFF.",
     )
+    p_build.add_argument(
+        "--headless",
+        action="store_true",
+        help=(
+            "Run ready task(s) unattended via `claude -p` (stream-json). "
+            "Transcripts land in .ai/state/sessions/<task-id>/, cost and "
+            "session id are recorded in the task frontmatter."
+        ),
+    )
+    p_build.add_argument(
+        "--team",
+        action="store_true",
+        help=(
+            "Launch the build session with experimental Agent Teams enabled "
+            "(CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1). The CTO leads a team "
+            "and seeds its shared task list from the feature's tasks/."
+        ),
+    )
+    p_build.add_argument(
+        "--max-turns",
+        type=int,
+        default=None,
+        help="Headless only: max agent turns per task (default 50).",
+    )
     p_build.set_defaults(func=_cmd_build)
 
 
 def _add_document_subparser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """`stepan document <code-path>` — not under `feature` because it
-    documents an existing code section, with an optional feature association.
+    """`stepan document <code-path>` — top-level command.
+
+    Not under `feature` because it documents an existing code section,
+    with an optional feature association.
     """
     p_doc = sub.add_parser(
         "document",
@@ -665,6 +699,8 @@ def _cmd_build(args: argparse.Namespace) -> int:
     if not tasks:
         print("no ready tasks to build")
         return 0
+    if args.headless:
+        return _run_headless(cfg, tasks, max_turns=args.max_turns)
     task_tuples = [
         (
             t.task.id,
@@ -687,7 +723,40 @@ def _cmd_build(args: argparse.Namespace) -> int:
         task_tuples,
         vault_lookup=args.vault,
     )
+    if args.team:
+        plan.env["CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"] = "1"
+        plan.initial_user_message += (
+            "\n\n## Agent Teams mode (experimental)\n\n"
+            "This session runs with Agent Teams enabled. Act as team lead: "
+            "seed the shared team task list from the feature's tasks/ folder "
+            "(one team task per ready task file, preserving blocked_by "
+            "dependencies), let teammates self-assign, and mirror every "
+            "completion back to the task file (status: done) before "
+            "summarising to the user."
+        )
     return launcher.run(plan)
+
+
+def _run_headless(
+    cfg: ProjectConfig,
+    tasks: list[task_selector.TaskWithFeature],
+    *,
+    max_turns: int | None,
+) -> int:
+    """Run selected ready tasks sequentially via headless dispatch."""
+    failures = 0
+    for item in tasks:
+        print(f"headless: dispatching {item.task.id} @{item.task.assignee} ...")
+        result = headless.run_task(
+            cfg,
+            item.feature,
+            item.task,
+            max_turns=max_turns or headless.DEFAULT_MAX_TURNS,
+        )
+        print(result.render())
+        if result.final_status != "done":
+            failures += 1
+    return 1 if failures else 0
 
 
 def _cmd_minor_change(args: argparse.Namespace) -> int:
@@ -705,6 +774,16 @@ def _cmd_minor_change(args: argparse.Namespace) -> int:
         vault_lookup=args.vault,
     )
     return launcher.run(plan)
+
+
+def _cmd_doctor(args: argparse.Namespace) -> int:
+    root = args.project or Path.cwd()
+    print(f"stepan doctor — {root}")
+    cfg, checks = doctor_mod.load_config_check(root)
+    if cfg is not None:
+        checks.extend(doctor_mod.run_checks(cfg))
+    print(doctor_mod.render(checks))
+    return doctor_mod.exit_code(checks)
 
 
 def _cmd_status(args: argparse.Namespace) -> int:

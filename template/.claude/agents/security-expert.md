@@ -4,6 +4,7 @@ description: "Use proactively to security-audit a completed implementation task 
 tools: Read, Bash, Grep, Glob, LSP, mcp__plugin_context7_context7__*, mcp__context7__*
 mcpServers: context7, fetch
 model: opus
+permission-mode: plan
 ---
 
 # Role: Security Expert

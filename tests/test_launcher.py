@@ -49,6 +49,45 @@ def test_to_argv_with_extra_dirs(tmp_path: Path) -> None:
     assert argv[indices[1] + 1] == str(mobile)
 
 
+def test_to_argv_warns_on_missing_mcp_config(capsys: pytest.CaptureFixture[str]) -> None:
+    argv = _plan().to_argv()
+    assert "--mcp-config" not in argv
+    assert "MCP config not found" in capsys.readouterr().err
+
+
+def test_run_fails_without_claude_binary(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("shutil.which", lambda _: None)
+    with pytest.raises(LauncherError, match="claude binary not found"):
+        launcher_mod.run(_plan())
+
+
+def test_build_env_rejects_empty_api_key_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MISSING_KEY", raising=False)
+    agent = AgentConfig(
+        name="local",
+        stage="implementation",
+        model="qwen-3",
+        base_url="http://localhost:1234/v1",
+        api_key_env="MISSING_KEY",
+    )
+    with pytest.raises(LauncherError, match="MISSING_KEY"):
+        launcher_mod._build_env(agent)
+
+
+def test_build_env_sets_token_when_present(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PRESENT_KEY", "secret")
+    agent = AgentConfig(
+        name="local",
+        stage="implementation",
+        model="qwen-3",
+        base_url="http://localhost:1234/v1",
+        api_key_env="PRESENT_KEY",
+    )
+    env = launcher_mod._build_env(agent)
+    assert env["ANTHROPIC_AUTH_TOKEN"] == "secret"
+    assert env["ANTHROPIC_BASE_URL"] == "http://localhost:1234/v1"
+
+
 def test_to_argv_extra_dirs_appear_before_mcp_flags(tmp_path: Path) -> None:
     """``--add-dir`` flags should come before MCP flags so the CLI parses cleanly."""
     mcp = tmp_path / "mcp.json"

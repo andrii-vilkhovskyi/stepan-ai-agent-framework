@@ -4,6 +4,9 @@ description: "Use proactively to QA-review a completed implementation task befor
 tools: Read, Bash, Grep, Glob, LSP, mcp__plugin_context7_context7__*, mcp__context7__*, mcp__plugin_playwright_playwright__*
 mcpServers: playwright, context7, fetch
 model: sonnet
+# No permission-mode: plan here (unlike security/performance experts) — QA
+# must execute test suites and drive the browser, which plan mode blocks.
+# Read-only is enforced by the tools allowlist (no Edit/Write) instead.
 ---
 
 # Role: QA Expert

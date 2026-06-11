@@ -489,6 +489,66 @@ User stays in loop for every task:
 
 Deliberately **not** unsupervised. Previous model spawned one `claude --print` per task with `--permission-mode bypassPermissions` — agent had full system access, user only saw log after fact. Build model keeps operator in loop — safer, more flexible, better results because user can course-correct between tasks instead of reviewing fait accompli.
 
+### Parallel dispatch
+
+When several ready tasks have disjoint `blocked_by` chains **and** disjoint
+"Files of interest", the CTO dispatches them as parallel `Task` calls in one
+message; the user checkpoint moves from per-task to per-wave. Git operations
+are serialised (specialists in a wave don't commit; commits happen one at a
+time after the wave returns) because parallel commits race on the git index.
+
+### Stage 2 — Headless (`feature build --headless`)
+
+The unattended counterpart, for CI and autopilot use. For each selected
+ready task, `orchestrator/headless.py` runs the task's assigned specialist
+directly as `claude -p --output-format stream-json --max-turns N`:
+
+- The event stream is written verbatim to
+  `.ai/state/sessions/<task_id>/<utc-stamp>.jsonl` — transcripts are
+  machine-written, not a prompt convention.
+- `cost_usd` and `session_id` from the final result event land in the task
+  file's frontmatter (cost telemetry and resume both come free from this).
+- Task status advances through the enforced state machine:
+  `ready → in_progress → done` on success, `→ blocked` on failure/timeout.
+
+The module stays a *launcher* — it schedules one process and records the
+outcome; all reasoning happens inside the Claude session. The
+`feature/autopilot` branch builds its loop on this primitive (see the ADR
+in ROADMAP.md).
+
+### Stage 2 — Agent Teams (`feature build --team`, experimental)
+
+Opt-in: sets `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` and instructs the CTO
+to act as team lead — seed the shared team task list from `tasks/`
+(preserving `blocked_by`), let teammates self-assign, and mirror every
+completion back to the task files, which remain the source of truth.
+
+### Why no "subagent nesting depth"
+
+Claude Code subagents cannot spawn subagents — there is no depth setting.
+Stepan gets *effectively deeper* delegation three ways: parallel `Task`
+dispatch inside one session, agent teams (lead + teammates), and headless
+process-level chaining where each `claude -p` run is a fresh top-level
+process and the task files are the handoff medium. The third is unbounded.
+
+## Hooks (machine-enforced discipline)
+
+`template/.claude/settings.json` wires two hooks (scripts in `.ai/hooks/`):
+
+- **PreToolUse on Bash** (`guard-git-push.sh`) — blocks force pushes,
+  `--no-verify`, and pushes to protected branches (main/master/develop/
+  production/staging). The worst-case git rules are machinery, not prompt
+  text; feature-branch pushes stay allowed for the documented
+  implementation→review transition.
+- **SubagentStop** (`journal.sh`) — appends one line per finished subagent
+  to `.ai/state/journal.md`, a machine-written dispatch trail.
+
+Per-agent frontmatter adds: `permission-mode: plan` on read-only reviewers
+(security-expert, performance-expert — kernel-enforced read-only on top of
+the tools allowlist; qa-expert keeps allowlist-only because it must execute
+test suites), and `memory: true` on docs-librarian (persistent map of the
+vault across dispatches).
+
 ## CLI surface
 
 ```
@@ -508,7 +568,11 @@ stepan document <code-path>                    # Stage 1, document existing code
 stepan document <code-path> --feature <slug>
 
 stepan feature build <slug>                    # Stage 2, interactive CTO+specialists
+stepan feature build <slug> --headless         # Stage 2, unattended (stream-json, cost capture)
+stepan feature build <slug> --headless --task <id>
+stepan feature build <slug> --team             # Stage 2, experimental agent teams
 
+stepan doctor                                  # preflight: binary, config, agents, skills, MCP
 stepan status                                  # per-feature task counts
 stepan tasks list                              # all features
 stepan tasks list --feature <slug>             # one feature

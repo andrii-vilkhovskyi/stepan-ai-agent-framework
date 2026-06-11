@@ -1,6 +1,6 @@
 ---
 name: create-agent
-description: Scaffold a new agent role in the framework. Use when the user asks to "create a new agent", "add an agent for <X>", "we need a <role> agent", or "make an agent that handles <Y>". Produces a complete agents/<name>/ directory and wires it into the relevant project's repo-map.yaml.
+description: Scaffold a new agent role in the framework. Use when the user asks to "create a new agent", "add an agent for <X>", "we need a <role> agent", or "make an agent that handles <Y>". Produces a Claude Code subagent file at .claude/agents/<name>.md and wires it into .ai/config.yaml.
 ---
 
 # Skill: Create a New Agent
@@ -9,161 +9,97 @@ description: Scaffold a new agent role in the framework. Use when the user asks 
 
 User wants new agent role. Examples:
 
-- "Create a DevOps engineer agent that handles Terraform and ArgoCD"
+- "Create a devops agent that handles Terraform and ArgoCD"
 - "We need a mobile-engineer agent for Swift + Kotlin"
 - "Add a security-reviewer agent"
 
 ## Preconditions
 
-1. Confirm **agent name** (kebab-case, e.g. `devops-engineer`,
-   `security-reviewer`, `mobile-engineer`). Ask if unclear.
-2. Confirm **default model**. Rule: orchestration/design
-   → `claude-opus-4-7`; execution → `claude-sonnet-4-6`.
-3. Confirm **which project(s)** use it, what **repos** it
-   reads/writes per project.
-4. Confirm whether it needs **MCP servers** (database, GitHub, Figma,
-   Slack, …). Most execution agents don't; specialists may.
+1. Confirm **agent name** (kebab-case, e.g. `mobile-engineer`). Ask if unclear.
+2. Confirm **stage**: `design` (Stage 1 orchestration) or `implementation`
+   (Stage 2 specialist).
+3. Confirm **model**. Rule: orchestration/design/high-stakes review → `opus`;
+   execution → `sonnet`; cheap triage/lookups → `haiku`. Use aliases, not
+   pinned ids, unless reproducibility is required.
+4. Confirm which **repo(s)** it works in (names from `repos:` in
+   `.ai/config.yaml`).
+5. Confirm whether it needs **MCP servers** (context7, playwright, database,
+   …) and whether it should be **read-only** (reviewer roles).
 
-If user didn't specify, use `AskUserQuestion` (if
-available) or ask inline before creating.
+If user didn't specify, use `AskUserQuestion` (if available) or ask inline.
 
-## Files to Create
+## Files to Create / Edit
 
-New agent `<NAME>`:
+Exactly two places — Stepan reads the same files Claude Code reads:
 
-```
-agents/<NAME>/
-├── CLAUDE.md                   # role prompt (required)
-├── agent.yaml                  # metadata, default_llm (required)
-└── .claude/
-    ├── .mcp.json               # MCP servers (required — can be empty)
-    └── skills/                 # agent-specific skills (optional, create dir if skills are added)
-```
+### 1. `.claude/agents/<name>.md` (create)
 
-### `agents/<NAME>/CLAUDE.md`
-
-Use this template. Replace `<NAME>`, `<ROLE DESCRIPTION>`,
-`<RESPONSIBILITIES>`, `<BOUNDARIES>`, `<TECH STACK>`:
+Claude Code subagent format: YAML frontmatter + role prompt body.
 
 ```markdown
-# <Role Title>
+---
+name: <name>
+description: <when the CTO/CEO should dispatch this agent — one sentence, specific>
+tools: Read, Edit, Write, Bash, Grep, Glob, LSP, mcp__plugin_context7_context7__*, mcp__context7__*
+mcpServers: context7
+model: sonnet
+skills: <comma-separated skill slugs this agent may use, or omit>
+---
 
-You are the <Role Title> for this project. <1-2 sentences describing the
-role and why it exists.>
+# Role: <Role Title>
 
-## Responsibilities
+You are the <role> specialist. <1-2 sentences: what it does, why it exists.>
 
+## What you do
 - <Responsibility 1>
 - <Responsibility 2>
-- <Responsibility 3>
 
-## Tech Stack Context
+## What you do not do
+- <Boundaries — what it must NOT touch>
+- <Escalation rule — when to return to the CTO instead of pushing on>
 
-- <Language / framework>
-- <Key tools, linters, test runners>
-- <Conventions the agent must follow>
-
-## Workflow
-
-1. Read the assigned Beads task: `bd show <id>`
-2. Gather context from `docs-librarian` when needed
-3. Read existing code in the affected area before editing
-4. Implement with tests
-5. Run linters / tests before closing: <exact commands>
-6. Close the Beads task and publish a completion event
-
-## Boundaries
-
-- <What this agent must NOT touch>
-- <Escalation rules — when to ask the CTO for guidance>
-- <Security / secrets policy>
-
-## Tools
-
-- Read, Write, Edit, Bash, Glob, Grep for file operations
-- MCP servers: <list if any>
+## Task protocol
+1. Read the dispatched task body: context, acceptance criteria, files of interest.
+2. Use LSP for code navigation; reserve Read/Grep for non-code files.
+3. Implement with tests; run project linters/tests before returning.
+4. Append a `## Result` section to the task file: files changed, tests run, issues.
+5. If blocked, append a `## Blocker` section and return — never guess.
 ```
 
-### `agents/<NAME>/agent.yaml`
+For **read-only reviewer roles** (QA / security / performance style):
+- `tools: Read, Bash, Grep, Glob` — no Edit/Write
+- add `permission-mode: plan` to enforce read-only at the harness level
+
+### 2. `.ai/config.yaml` (edit)
 
 ```yaml
-# <One-line role description>
-default_llm:
-  provider: anthropic
-  model: claude-sonnet-4-6   # or claude-opus-4-7 for orchestration roles
+agents:
+  <name>:
+    stage: implementation     # or design
+    repo: app                 # name from repos:
+    model: sonnet
+    # extra_repos: [frontend] # repos exposed via --add-dir
+    # base_url / api_key_env  # only for non-Anthropic backends
 ```
 
-Valid providers: `anthropic`, `lm-studio`, `gemini`, `openai`,
-`openai-compatible`. Non-Anthropic providers see
-`docs/LLM_BACKENDS.md` and `configure-llm-backends` skill.
+MCP servers live in `.ai/mcp.claude.json` — if the agent needs a server not
+already declared there, use the `wire-mcp-server` skill.
 
-### `agents/<NAME>/.claude/.mcp.json`
-
-Empty if no MCP servers needed:
-
-```json
-{
-  "mcpServers": {}
-}
-```
-
-Otherwise follow Claude Code MCP config format exactly. Check existing
-agent's `.mcp.json` for working example before writing new one.
-
-## Wiring Into a Project
-
-For **every** project using this agent, edit
-`projects/<project>/repo-map.yaml`:
-
-```yaml
-<NAME>:
-  primary: ["<repo-name>"]           # repos this agent can read AND write
-  read-access: ["<other-repo>"]      # repos this agent can only read
-```
-
-If agent is specialist handling generic role for project
-(e.g. `mobile-engineer` handling `frontend-engineer` tasks), add
-to `projects/<project>/project.yaml`:
-
-```yaml
-agent_roles:
-  frontend-engineer: mobile-engineer
-```
-
-## Verification Steps
-
-Run all before reporting success:
+## Verification
 
 ```bash
-# 1. YAML parses
-python3 -c "import yaml; yaml.safe_load(open('agents/<NAME>/agent.yaml'))"
-
-# 2. MCP config parses
-python3 -c "import json; json.load(open('agents/<NAME>/.claude/.mcp.json'))"
-
-# 3. Project config still loads with the new entry
-python3 -c "from orchestrator.config import load_project_config, load_agent_config; \
-p=load_project_config('<project>'); a=load_agent_config('<NAME>', p); \
-print('OK', a.name, a.default_llm)"
+python3 -c "import yaml; yaml.safe_load(open('.ai/config.yaml'))"
+stepan doctor          # checks agent file exists, skills resolve, model id sane
 ```
 
-All three must succeed.
-
-## Update Docs
-
-After creating agent:
-
-1. Add to "Built-in specialist agents" list in root `CLAUDE.md`.
-2. Add row to agent roster table in `ARCHITECTURE.md` (section 1).
-3. Add to directory structure and default-model table in `README.md`.
+Both must succeed.
 
 ## Report Format
 
 Tell user:
 
-- Exact paths of every file created
-- Agent's default model and why
-- Which project(s) wired into and repo-map entries
-- Which docs updated
-- One sentence on testing:
-  `stepan run "<test task>" --project <project> --agent <NAME>`
+- Exact paths of every file created/edited
+- The agent's stage, model (and why), tools allowlist
+- `stepan doctor` output
+- How to use it: assign tasks with `assignee: <name>`, or dispatch via Task
+  from a CTO session

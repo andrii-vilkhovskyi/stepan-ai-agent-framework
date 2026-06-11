@@ -8,8 +8,10 @@ layer (status, assignee, ready-to-work).
 Design rules:
 - Files on disk are the source of truth. No caching, no index.
 - Frontmatter is parsed by PyYAML; the body is preserved verbatim.
-- The only state-machine constraint enforced here is that ``status`` must be
-  one of :data:`STATUSES`. Anything else (priority, custom fields) is free.
+- ``status`` must be one of :data:`STATUSES`, and status *changes* through
+  :meth:`TaskStore.update_status` must follow :data:`ALLOWED_TRANSITIONS`
+  (pass ``force=True`` for human repair of a mis-stated file). Anything
+  else (priority, custom fields) is free.
 """
 
 from __future__ import annotations
@@ -29,6 +31,17 @@ import yaml
 
 STATUSES = frozenset({"draft", "ready", "in_progress", "blocked", "done", "cancelled"})
 TERMINAL_STATUSES = frozenset({"done", "cancelled"})
+
+# Legal status transitions. Terminal statuses have no exits; repairing a
+# mis-stated file is what ``update_status(..., force=True)`` is for.
+ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
+    "draft": frozenset({"ready", "cancelled"}),
+    "ready": frozenset({"in_progress", "blocked", "cancelled"}),
+    "in_progress": frozenset({"done", "blocked", "cancelled"}),
+    "blocked": frozenset({"ready", "in_progress", "cancelled"}),
+    "done": frozenset(),
+    "cancelled": frozenset(),
+}
 
 _FRONTMATTER_RE = re.compile(
     r"\A---\s*\n(?P<fm>.*?)\n---\s*\n?(?P<body>.*)\Z",
@@ -228,11 +241,23 @@ class TaskStore:
             finally:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
-    def update_status(self, task_id: str, status: str) -> Task:
-        """Read ``task_id``, mutate its status, and write it back atomically."""
+    def update_status(self, task_id: str, status: str, *, force: bool = False) -> Task:
+        """Read ``task_id``, mutate its status, and write it back atomically.
+
+        The change must be a legal :data:`ALLOWED_TRANSITIONS` edge unless
+        ``force=True`` (human repair of a mis-stated file).
+        """
         if status not in STATUSES:
             raise TaskError(f"invalid status {status!r} (allowed: {sorted(STATUSES)})")
         task = self.get(task_id)
+        if task.status == status:
+            return task
+        if not force and status not in ALLOWED_TRANSITIONS[task.status]:
+            allowed = sorted(ALLOWED_TRANSITIONS[task.status]) or ["<terminal>"]
+            raise TaskError(
+                f"illegal transition {task.status!r} -> {status!r} for task "
+                f"{task_id!r} (allowed: {allowed}; use force=True to repair)"
+            )
         task.status = status
         self.write(task)
         return task

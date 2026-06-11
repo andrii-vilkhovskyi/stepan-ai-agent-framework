@@ -1,120 +1,31 @@
 ---
 name: add-project-skill
-description: Add a project-specific Claude Code skill for one agent without touching shared framework skills. Use when the user asks to "add a skill for <agent> on <project>", "teach <agent> how to <do something> on this project", "add a project-specific pattern for <agent>", or any request that adds specialized knowledge scoped to a single project.
+description: Add a Claude Code skill scoped to this project, optionally wired to one agent. Use when the user asks to "add a skill for <agent> on this project", "teach <agent> how to <do something> here", or "add a project-specific pattern for <agent>".
 ---
 
-# Skill: Add a Project-Specific Skill
+# Skill: Add a Project Skill
 
-## When to Use
+In Stepan every installed project owns its `.claude/skills/` directory —
+all skills are already project-scoped. "Adding a project skill" is simply
+authoring a skill here and (optionally) wiring it to one agent.
 
-User wants new Claude Code skill (`SKILL.md`) for **one project only**, not every project using agent.
+## Procedure
 
-Examples:
+1. Author the skill at `.claude/skills/<slug>/SKILL.md` following the
+   format and quality bar in the `author-agent-skill` skill (frontmatter
+   with `name` + trigger-rich `description`, concrete procedure, project
+   commands, report format).
+2. Scope it:
+   - **One agent should use it** → add the slug to that agent's `skills:`
+     list in `.claude/agents/<name>.md` frontmatter.
+   - **Any agent may use it** → leave it unwired; Claude Code discovers it
+     by description.
+3. Capture project specifics (exact commands, paths, conventions) directly
+   in the skill body — that is the entire point of a project skill.
+4. Verify: `stepan doctor` (confirms wired skill slugs resolve to files).
 
-- "Add a skill that teaches backend-engineer our pgvector conventions"
-- "Give docs-librarian a skill for our custom Obsidian frontmatter"
-- "Teach the CTO how to write our internal ADR format"
+## Report back
 
-If skill applies to **every** project, belongs in `agents/<name>/.claude/skills/` instead. This skill only for project-scoped additions.
-
-## Location
-
-Skills go in project override directory:
-
-```
-.ai-overrides/agents/<AGENT>/.claude/skills/<skill-name>/SKILL.md
-```
-
-Framework merges skills from `.ai-overrides/` with agent built-in skills at spawn time — agent sees both.
-
-If framework **not** installed into project (running directly from framework repo), equivalent location:
-
-```
-projects/<project>/overrides/agents/<AGENT>/.claude/skills/<skill-name>/SKILL.md
-```
-
-Ask user which layout if unclear.
-
-## SKILL.md Format
-
-Claude Code skills have strict format. Follow template exactly:
-
-```markdown
----
-name: <skill-name>
-description: <One sentence starting with "Use when…" or "Use this skill when…" that describes exactly when the agent should trigger this skill. Include concrete phrasing the user might say.>
----
-
-# Skill: <Human Title>
-
-## When to Use
-
-<2-3 sentences. Be concrete about the triggering conditions. List
-example requests that should activate this skill.>
-
-## Preconditions
-
-<Anything that must be true before the skill can run — required env
-vars, existing files, user confirmations.>
-
-## Steps
-
-1. <First concrete action>
-2. <Second concrete action>
-3. <…>
-
-## Patterns / Examples
-
-<Code blocks, YAML snippets, or exact commands the agent should use.
-This is the heart of the skill — be specific, not abstract.>
-
-## Verification
-
-<Exact commands or checks the agent should run before reporting success.>
-
-## Report Format
-
-<What the agent should tell the user when done.>
-```
-
-## Rules
-
-1. **`description:` front-matter field most important line.** Determines whether agent triggers skill. Write as precise "Use when …" sentence with literal phrases user might say.
-2. **Skill names kebab-case**, match folder name.
-3. **Keep skills focused.** One skill = one task. Multiple unrelated patterns → split.
-4. **Be concrete, not abstract.** Include exact file paths, commands, code snippets. Skills are recipes, not essays.
-5. **Always include Verification section.** Skills without verification → silent failures.
-
-## Preconditions
-
-1. Confirm **agent name**, **project name**, **skill name**.
-2. Confirm override layout (`.ai-overrides/` vs `projects/<project>/overrides/`).
-3. Read existing SKILL.md (e.g. any file in `agents/framework-engineer/.claude/skills/`) before writing new one so format fresh in context.
-
-## Verification Steps
-
-```bash
-# 1. File exists
-test -f <path>/SKILL.md
-
-# 2. Front matter parses
-python3 -c "
-import re, sys
-t = open('<path>/SKILL.md').read()
-m = re.match(r'---\n(.*?)\n---\n', t, re.DOTALL)
-assert m, 'no front matter'
-import yaml
-meta = yaml.safe_load(m.group(1))
-assert 'name' in meta and 'description' in meta, meta
-print('OK', meta['name'])
-"
-```
-
-## Report Format
-
-Tell user:
-
-- Exact path of SKILL.md created
-- `description:` line (determines trigger accuracy)
-- Which agent + project pair it applies to
-- Changes take effect on next agent spawn (no restart needed)
+- Path of the SKILL.md created.
+- Which agent(s) it was wired to, or "unwired — discovery by description".
+- `stepan doctor` output.

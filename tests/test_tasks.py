@@ -91,6 +91,7 @@ def test_ready_for_respects_blockers(tmp_path: Path) -> None:
     )
     ready = store.ready_for("impl")
     assert {t.id for t in ready} == {"a"}
+    store.update_status("a", "in_progress")
     store.update_status("a", "done")
     ready = store.ready_for("impl")
     assert {t.id for t in ready} == {"b"}
@@ -123,3 +124,68 @@ def test_render_roundtrip(tmp_path: Path) -> None:
     assert again.title == "Roundtrip"
     assert again.blocked_by == ["other"]
     assert "hello" in again.body
+
+
+# ----- state machine -----------------------------------------------------
+
+
+def test_transition_matrix(tmp_path: Path) -> None:
+    """Every ALLOWED_TRANSITIONS edge succeeds; every other edge raises."""
+    from orchestrator.tasks import ALLOWED_TRANSITIONS
+
+    for src in STATUSES:
+        for dst in STATUSES:
+            if src == dst:
+                continue
+            store = TaskStore(tmp_path / f"{src}-{dst}")
+            store.write(new_task("t", "T", status=src))
+            if dst in ALLOWED_TRANSITIONS[src]:
+                assert store.update_status("t", dst).status == dst
+            else:
+                with pytest.raises(TaskError, match="illegal transition"):
+                    store.update_status("t", dst)
+
+
+def test_update_status_same_status_is_noop(tmp_path: Path) -> None:
+    store = TaskStore(tmp_path / "tasks")
+    store.write(new_task("t", "T", status="done"))
+    assert store.update_status("t", "done").status == "done"
+
+
+def test_update_status_force_repairs_terminal(tmp_path: Path) -> None:
+    store = TaskStore(tmp_path / "tasks")
+    store.write(new_task("t", "T", status="done"))
+    with pytest.raises(TaskError, match="illegal transition"):
+        store.update_status("t", "ready")
+    assert store.update_status("t", "ready", force=True).status == "ready"
+
+
+def test_full_lifecycle_integration(tmp_path: Path) -> None:
+    """draft -> ready -> in_progress -> done through the real store."""
+    store = TaskStore(tmp_path / "tasks")
+    store.write(new_task("lc-001", "Lifecycle", assignee="impl"))
+    assert store.get("lc-001").status == "draft"
+    for status in ("ready", "in_progress", "done"):
+        store.update_status("lc-001", status)
+    assert store.get("lc-001").status == "done"
+    assert store.completed_ids() == {"lc-001"}
+
+
+def test_concurrent_writers_serialise(tmp_path: Path) -> None:
+    """Concurrent writers flock-serialise: no torn files, last write wins."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    store = TaskStore(tmp_path / "tasks")
+    store.write(new_task("c", "C", status="draft"))
+
+    def bump(n: int) -> None:
+        task = store.get("c")
+        task.body = f"## Round {n}\n" + "x" * 2000
+        store.write(task)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(bump, range(32)))
+
+    final = store.get("c")
+    assert final.body.startswith("## Round ")
+    assert final.body.count("## Round") == 1
