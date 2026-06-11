@@ -6,7 +6,7 @@ Minimal multi-agent framework for shipping software with Claude Code. Thin Pytho
 
 - `ARCHITECTURE.md` — design principles, repo layout, two-stage flow.
 - `template/.ai/` — what `install` copies into project.
-- `orchestrator/` — Python launcher (~1k LOC, no daemons, no databases).
+- `orchestrator/` — Python launcher (~4.9k LOC incl. doctor + headless; no daemons, no databases).
 
 ## Quickstart
 
@@ -19,13 +19,17 @@ stepan install /path/to/myproject
 cp /path/to/myproject/.ai/config.yaml.example /path/to/myproject/.ai/config.yaml
 $EDITOR /path/to/myproject/.ai/config.yaml
 
-# Stage 1 — interactive design session
+# Preflight
 cd /path/to/myproject
-stepan feature explore <slug> "Add document search"
-stepan feature propose <slug>
+stepan doctor
+
+# Stage 1 — interactive design session (unified CEO+CTO)
+stepan feature design <slug> "Add document search"
 
 # Stage 2 — build (interactive, CTO dispatches specialists)
 stepan feature build <slug>
+stepan feature build <slug> --headless   # unattended; cost + transcript recorded
+stepan feature build <slug> --team       # experimental agent teams
 
 # Inspect
 stepan status
@@ -44,8 +48,10 @@ make check        # all of the above
 
 ## Conventions for agents working on this repo
 
-- Tasks live in markdown files; no database.
+- Tasks live in markdown files; no database. Status changes must follow the
+  state machine in `orchestrator/tasks.py` (`ALLOWED_TRANSITIONS`).
 - One config file per project (`.ai/config.yaml`); no overlays.
-- Python launcher = *launcher*, not coordinator. Coordination happens inside Claude sessions via in-session `Task` tool.
-- Keep `orchestrator/` under 1500 LOC. Module crosses 250 lines → split.
-- No new runtime deps without strong reason.
+- Python launcher = *launcher*, not coordinator. Coordination happens inside Claude sessions via in-session `Task` tool. `headless.py` schedules processes; it never reasons.
+- LOC budget: keep `orchestrator/` lean — prefer moving content (templates, prompts, seed files) into `template/` over Python code; new modules need a launcher-shaped justification. Module crosses 350 lines → split. (Historical 1500-LOC target retired 2026-06-10; current reality ~4.9k with doctor + headless.)
+- No new runtime deps without strong reason (currently: PyYAML only).
+- Discipline that must hold unattended belongs in hooks (`template/.ai/hooks/`), not prompt text.

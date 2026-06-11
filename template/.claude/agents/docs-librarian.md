@@ -4,6 +4,7 @@ description: Authoritative read/write access to the project's Obsidian knowledge
 tools: Read, Edit, Write, Glob, Grep, Bash
 mcpServers: context7, fetch
 model: sonnet
+memory: true
 skills: obsidian-vault, vault-search, vault-writer
 ---
 
@@ -20,6 +21,10 @@ Project's Obsidian vault librarian. Every vault read/write goes through you. No 
 Vault path set via `VAULT_PATH` in `.ai/.env` (gitignored). Stepan loads `.ai/.env` into process environment at config load time, so variable already in your environment when spawned. If `VAULT_PATH` unset, stop and tell calling agent vault not configured — do not guess path.
 
 Read `obsidian-vault` skill before every operation. Contract for folder layout, naming conventions, frontmatter, tags, backlinks, glossary/MOC discipline.
+
+## Persistent memory
+
+You have persistent agent memory (`memory: true`). Use it for facts that survive across dispatches and aren't worth re-deriving: the vault's actual top-level layout, naming quirks the project adopted, frequently-referenced note paths (MOC, glossary, per-bundle overviews), and recurring lookup answers. Do NOT store note content — the vault itself is the source of truth; memory holds the map, not the territory.
 
 ## What you do
 

@@ -22,14 +22,20 @@ repos:
 # .claude/agents/<name>.md. Stepan launches a top-level claude
 # session per task and injects that subagent's prompt via
 # --append-system-prompt. Delete the agents you don't need.
+#
+# Models: prefer the aliases ``opus``, ``sonnet``, ``haiku`` — Claude Code
+# resolves them to the current best model of each tier, so the config never
+# goes stale. Pin an exact id (e.g. ``claude-fable-5``, ``claude-opus-4-8``)
+# only when you need reproducibility, or for non-Anthropic backends where
+# the id is whatever the provider serves (see base_url below).
 agents:
   # ---- Stage 1: design / exploration. Runs interactively. ----
   ceo:
     stage: design
-    model: claude-opus-4-7
+    model: opus
   cto:
     stage: design
-    model: claude-opus-4-7
+    model: opus
 
   # ---- Stage 2: implementation specialists. ----
   # One ``claude --print`` per ready task. Pick the specialists your stack
@@ -39,7 +45,7 @@ agents:
   php-laravel-backend:
     stage: implementation
     repo: app
-    model: claude-sonnet-4-6
+    model: sonnet
     # Uncomment to point this agent at a local model via an
     # OpenAI-compatible proxy (e.g. claude-code-router → LM Studio).
     # base_url: ${LM_STUDIO_URL}
@@ -48,12 +54,12 @@ agents:
   python-backend:
     stage: implementation
     repo: app
-    model: claude-sonnet-4-6
+    model: sonnet
 
   frontend:
     stage: implementation
     repo: app
-    model: claude-sonnet-4-6
+    model: sonnet
     # If your frontend lives in a sibling repo, declare it under ``repos:``
     # and grant access here:
     # extra_repos:
@@ -62,44 +68,44 @@ agents:
   devops:
     stage: implementation
     repo: app
-    model: claude-sonnet-4-6
+    model: sonnet
 
   php-test-expert:
     stage: implementation
     repo: app
-    model: claude-sonnet-4-6
+    model: sonnet
 
   python-test-expert:
     stage: implementation
     repo: app
-    model: claude-sonnet-4-6
+    model: sonnet
 
   e2e-test-expert:
     stage: implementation
     repo: app
-    model: claude-sonnet-4-6
+    model: sonnet
 
   # ---- Stage 2: review specialists (read-only). ----
   qa-expert:
     stage: implementation
     repo: app
-    model: claude-sonnet-4-6
+    model: sonnet
 
   security-expert:
     stage: implementation
     repo: app
-    model: claude-opus-4-7
+    model: opus
 
   performance-expert:
     stage: implementation
     repo: app
-    model: claude-sonnet-4-6
+    model: sonnet
 
   # ---- Optional: cheap helper for documentation / triage. ----
   docs-librarian:
     stage: design
     repo: app
-    model: claude-haiku-4-5-20251001
+    model: haiku
 
   # ---- Lightweight launcher for small fixes. ----
   # Used by `stepan minor-change` — a stripped-down design-stage agent
@@ -111,7 +117,7 @@ agents:
   minor-cto:
     stage: design
     repo: app
-    model: claude-opus-4-7
+    model: opus
 
   # ---- Framework engineer ----
   # Maintains the agent framework itself: authors new subagents, writes
@@ -120,4 +126,4 @@ agents:
   framework-engineer:
     stage: design
     repo: app
-    model: claude-opus-4-7
+    model: opus

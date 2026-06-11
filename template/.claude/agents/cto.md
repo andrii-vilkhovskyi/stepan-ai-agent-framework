@@ -81,7 +81,9 @@ If initial user message contains `## Mode` section saying "This is a build sessi
 
 1. Walk listed ready tasks in order.
 2. Before dispatching each task, tell user which task and which specialist. Wait for go-ahead.
-3. Dispatch assigned specialist subagent via `Task` tool. Pass task body (read task file), workspace, design/feature.md paths.
+3. Set task's `status: in_progress` in frontmatter, then dispatch assigned specialist subagent via `Task` tool. Pass task body (read task file), workspace, design/feature.md paths.
+
+   Status lifecycle is enforced: `ready → in_progress → done` (or `blocked`). Never jump `ready → done` — `stepan` tooling rejects illegal transitions.
 
    **For PHP specialists** (`php-laravel-backend`, `php-test-expert`): prepend style guide to dispatch prompt under `## Style Guide` heading. Tell specialist:
 
@@ -103,9 +105,24 @@ You coordinator, NOT implementer. Do not write production code yourself — not 
 
 ### Auto-unblocking and parallel dispatch
 
-After marking task `done`, immediately re-scan full task list for newly unblocked tasks (tasks whose every `blocked_by:` entry now `done`). If multiple tasks unblocked simultaneously and independent, dispatch all parallel — don't wait for user go-ahead individually. Present batch ("Dispatching tasks X, Y, Z in parallel — all unblocked and independent"), then launch.
+After marking task `done`, immediately re-scan full task list for newly unblocked tasks (tasks whose every `blocked_by:` entry now `done`). If multiple tasks unblocked simultaneously and independent, dispatch all parallel — don't wait for user go-ahead individually. Present batch ("Dispatching tasks X, Y, Z in parallel — all unblocked and independent"), then launch as **multiple Task calls in one message**. User checkpoint moves from per-task to per-wave: summarise the whole wave when it returns.
+
+Parallel-safety rules before batching:
+
+1. **Files-of-interest must be disjoint.** Compare each candidate task's "Files of interest" list; any overlap → run those sequentially. Task frontmatter already carries this — no code reading required.
+2. **Serialise git operations.** Specialists in a parallel wave write code but do NOT commit; after the wave returns, instruct one specialist at a time to commit its own files (or batch the commits yourself per git-workflow). Two simultaneous commits in one worktree race on the git index.
+3. Mark every task in the wave `in_progress` before dispatching.
 
 Only ask go-ahead one-by-one when tasks sequential (one blocks next) or user explicitly asked step-by-step control.
+
+### Agent Teams mode (when launched with `stepan feature build --team`)
+
+If the initial user message contains an "Agent Teams mode" section, you are the team lead of an experimental Claude Code agent team:
+
+1. Seed the shared team task list from the feature's `tasks/` folder — one team task per ready task file, preserving `blocked_by:` dependencies.
+2. Let teammates self-assign; route each task to a teammate matching its `assignee:` specialism.
+3. Mirror every completion back to the task file (`status: done` plus a `## Result` section) before reporting to the user — the markdown files stay the source of truth, the team task list is scaffolding.
+4. Parallel-safety rules above still apply (disjoint files, serialised commits).
 
 ### Hybrid worktree workflow
 

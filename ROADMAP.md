@@ -1,7 +1,43 @@
 # Stepan AI — Roadmap & Feature Proposals
 
-**Date:** 2026-06-01
+**Date:** 2026-06-01 (amended 2026-06-10)
 **Status:** Draft for discussion. Nothing locked.
+
+---
+
+## ADR 2026-06-10 — Drop LangGraph; autopilot = headless chaining
+
+**Decision.** The autopilot will NOT be built on LangGraph. A second
+orchestration brain in Python contradicts the framework's first principle
+("Claude orchestrates, not Python"), adds a heavy dependency tree to a
+PyYAML-only project, and duplicates what Claude Code now provides natively.
+
+**What replaces it.** `orchestrator/headless.py` (shipped 2026-06-10) runs
+one ready task per `claude -p --output-format stream-json` process:
+machine-written `.jsonl` transcripts, `cost_usd` + `session_id` recorded in
+task frontmatter, status advanced through the enforced state machine.
+"Autopilot" = looping the `blocked_by` frontier over this primitive, with
+hooks as the quality/permission governor. The working autopilot prototype
+lives on the `feature/autopilot` branch (ported from the blinder framework,
+no LangGraph) and should consume `headless.py` instead of its own
+`codex_runner`. If richer programmatic control is ever needed, the
+escalation path is the official **Claude Agent SDK** (one Anthropic-native
+dep) — never a third-party graph framework.
+
+**Status of shipped items** (2026-06-10): `stepan doctor` ✅, task status
+state machine ✅, headless build (`feature build --headless`) ✅ with
+per-task cost capture ✅, agent-teams opt-in (`--team`) ✅, hooks (git-push
+guard, dispatch journal) ✅, `.mcp.json` generation ✅, model aliases ✅,
+per-agent `permission-mode`/`memory` ✅, `context: fork` skills ✅.
+
+**Next (Tier 1, unbuilt):**
+- Parallel headless scheduler — pool over the `blocked_by` frontier
+  (`feature build --headless --parallel N`), flock-serialized merge-back.
+- `stepan feature cost <slug>` — roll up `cost_usd` across task files.
+- `--resume-task <id>` — re-invoke with `--resume <session_id>` from task
+  frontmatter.
+- Plugin packaging — distribute agents/skills/hooks via a Claude Code
+  plugin marketplace; shrink installer to a shim.
 
 This document combines (a) proposals derived from a code audit of Stepan AI
 and (b) a competitive feature survey of eleven peer agent frameworks

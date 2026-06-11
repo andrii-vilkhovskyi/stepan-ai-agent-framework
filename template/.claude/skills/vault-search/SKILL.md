@@ -2,6 +2,7 @@
 name: vault-search
 description: Fast search across the Obsidian vault using multiple strategies. Use when you need to find notes matching a query without reading every file.
 allowed-tools: Bash Read Glob Grep
+context: fork
 ---
 
 Search Obsidian vault efficiently. Follow cascade — stop when results found.

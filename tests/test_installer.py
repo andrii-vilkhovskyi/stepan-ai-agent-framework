@@ -58,3 +58,17 @@ def test_find_template_exists() -> None:
     assert template.is_dir()
     assert (template / ".ai" / "shared" / "system-prompt.md").is_file()
     assert (template / ".claude" / "agents" / "ceo.md").is_file()
+
+
+def test_install_generates_root_mcp_json(tmp_path: Path) -> None:
+    import json
+
+    report = installer.install(tmp_path)
+    target = tmp_path / ".mcp.json"
+    assert target.is_file()
+    assert target in report.created
+    data = json.loads(target.read_text(encoding="utf-8"))
+    assert "mcpServers" in data
+    # idempotent: second run skips, does not overwrite
+    report2 = installer.install(tmp_path)
+    assert target in report2.skipped

@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -77,6 +78,12 @@ class LaunchPlan:
                 str(self.mcp_config),
                 "--strict-mcp-config",
             ]
+        else:
+            sys.stderr.write(
+                f"warning: MCP config not found at {self.mcp_config} — "
+                "launching without MCP servers (context7, fetch, memory, ...). "
+                "Re-run `stepan install` or restore the file to fix.\n"
+            )
         return argv
 
 
@@ -430,10 +437,20 @@ def resolve_document_target(config: ProjectConfig, raw_path: str) -> Path:
     return candidate
 
 
+def _resolve_claude_bin(claude_bin: str | None = None) -> str:
+    """Resolve the ``claude`` binary, failing with an actionable message."""
+    binary = claude_bin or shutil.which("claude")
+    if binary is None:
+        raise LauncherError(
+            "claude binary not found on PATH. Install Claude Code "
+            "(https://claude.com/claude-code) or pass --claude-bin."
+        )
+    return binary
+
+
 def run(plan: LaunchPlan, *, claude_bin: str | None = None) -> int:
     """Exec the design session interactively. Returns the child exit code."""
-    binary = claude_bin or shutil.which("claude") or "claude"
-    argv = plan.to_argv(binary)
+    argv = plan.to_argv(_resolve_claude_bin(claude_bin))
     # Drop the first user message into stdin so Claude opens with it.
     proc = subprocess.run(
         argv,
@@ -460,8 +477,13 @@ def _build_env(agent: AgentConfig) -> dict[str, str]:
         env["ANTHROPIC_BASE_URL"] = agent.base_url
     if agent.api_key_env:
         token = os.environ.get(agent.api_key_env)
-        if token:
-            env["ANTHROPIC_AUTH_TOKEN"] = token
+        if not token:
+            raise LauncherError(
+                f"agent {agent.name!r} declares api_key_env: {agent.api_key_env} "
+                "but that variable is unset or empty. Set it in .ai/.env or the "
+                "shell environment, or remove api_key_env from config.yaml."
+            )
+        env["ANTHROPIC_AUTH_TOKEN"] = token
     return env
 
 

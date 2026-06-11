@@ -42,6 +42,12 @@ def _make_template_dir(tmp_path: Path) -> Path:
         "_changelog-entry.md",
     ):
         (src / name).write_text(f"# {name}\n")
+    seeds = src / "_seeds"
+    (seeds / "_index").mkdir(parents=True)
+    (seeds / "_README.md").write_text("# {{title}}\n\n> {{summary}}\n\ncreated: {{created}}\n")
+    (seeds / "_index" / "MOC.md").write_text("# Map of Content\n\ncreated: {{created}}\n")
+    (seeds / "_index" / "tags.md").write_text("# Tag taxonomy\n\ncreated: {{created}}\n")
+    (seeds / "_index" / "glossary.md").write_text("# Glossary\n\ncreated: {{created}}\n")
     return src
 
 
@@ -106,7 +112,9 @@ def test_init_vault_creates_canonical_layout(tmp_path: Path) -> None:
     assert (vault_dir / "_index" / "MOC.md").is_file()
     assert "Map of Content" in (vault_dir / "_index" / "MOC.md").read_text()
     assert (vault_dir / "_index" / "tags.md").is_file()
-    assert "area/architecture" in (vault_dir / "_index" / "tags.md").read_text()
+    assert "Tag taxonomy" in (vault_dir / "_index" / "tags.md").read_text()
+    # {{created}} placeholder substituted on copy
+    assert "{{created}}" not in (vault_dir / "_index" / "tags.md").read_text()
     assert (vault_dir / "_index" / "glossary.md").is_file()
 
     # Top-level folders exist with _README.md.
@@ -191,19 +199,12 @@ def test_init_vault_missing_directory_raises(tmp_path: Path) -> None:
         vault.init_vault(tmp_path / "nope")
 
 
-def test_init_vault_works_without_template_dir(tmp_path: Path) -> None:
-    """If template_dir is None and no bundled templates are found, skip the copy."""
+def test_init_vault_requires_seed_templates(tmp_path: Path) -> None:
+    """Seed files now ship as data — a template dir without _seeds is a broken install."""
     vault_dir = tmp_path / "vault"
     vault_dir.mkdir()
-    # Pass an explicit non-existent template_dir to short-circuit the bundled lookup.
-    report = vault.init_vault(vault_dir, template_dir=tmp_path / "no-templates-here")
-    # Index files and folders still get created.
-    assert (vault_dir / "_index" / "MOC.md").is_file()
-    # The templates/ folder exists with its _README.md, but no note-type templates were copied.
-    assert (vault_dir / "templates" / "_README.md").is_file()
-    note_templates = [p for p in (vault_dir / "templates").glob("_*.md") if p.name != "_README.md"]
-    assert note_templates == []
-    assert len(report.created) > 0
+    with pytest.raises(vault.VaultError, match="_seeds"):
+        vault.init_vault(vault_dir, template_dir=tmp_path / "no-templates-here")
 
 
 def test_init_vault_finds_bundled_templates(tmp_path: Path) -> None:

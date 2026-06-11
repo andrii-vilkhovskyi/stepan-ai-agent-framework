@@ -33,9 +33,14 @@ def _git_init(path: Path) -> None:
 
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
+    from orchestrator import installer
+
     p = tmp_path / "proj"
     p.mkdir()
     _git_init(p)
+    # Concept deliverables render from bundled templates under
+    # .ai/shared/templates/ — install them like a real project has.
+    installer.install(p)
     return p
 
 
